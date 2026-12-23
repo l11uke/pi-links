@@ -41,6 +41,7 @@ SYSTEM_BIN_DIRS = {"/usr/local/bin", "/usr/local/sbin", "/usr/bin", "/usr/sbin",
 WRAPPERS = {
     "flock", "nice", "ionice", "timeout", "env", "sudo", "bash", "sh", "dash", "zsh",
     "python", "python3", "chronic", "run-one", "nohup", "setsid", "systemd-cat",
+    "pi-links-run",
 }
 
 # Well-known self-hosted apps: keyword, display name, group, path.
@@ -336,6 +337,20 @@ def script_from_command(command: str) -> str | None:
     return None
 
 
+def cron_max_age_hours(expression: str) -> int | None:
+    """Longest normal gap between runs plus a margin, or None if unclear."""
+    named = {"@hourly": 26, "@daily": 26, "@midnight": 26, "@weekly": 192, "@monthly": 768}
+    parts = expression.split()
+    if len(parts) != 5:
+        return named.get(expression)
+    _, _, day, month, weekday = parts
+    if month != "*":
+        return None
+    if weekday != "*":
+        return 192
+    return 26 if day == "*" else 768
+
+
 def _cron_task(user: str, schedule: str, command: str) -> dict:
     script = script_from_command(command)
     if script:
@@ -357,6 +372,7 @@ def _cron_task(user: str, schedule: str, command: str) -> dict:
         "group": group,
         "schedule": humanize_cron(schedule),
         "source": f"cron ({user})",
+        "max_age_hours": cron_max_age_hours(schedule),
     }
 
 

@@ -16,12 +16,12 @@ MAX_FILE_BYTES = 16_384
 
 @dataclass(frozen=True)
 class Status:
-    state: str  # passed, failed, overdue, never, unreadable
+    state: str  # passed, failed, overdue, never, unreadable, running, stopped, none
     checked_at: datetime | None = None
     summary: str = ""
 
 
-def read_status(path: str | Path, max_age_hours: int, now: datetime | None = None) -> Status:
+def read_status(path: str | Path, max_age_hours: int | None, now: datetime | None = None) -> Status:
     now = now or datetime.now().astimezone()
     try:
         with open(path, "rb") as handle:
@@ -46,7 +46,7 @@ def read_status(path: str | Path, max_age_hours: int, now: datetime | None = Non
     summary = summary.strip()[:200]
     if not ok:
         return Status("failed", checked_at, summary)
-    if now - checked_at > timedelta(hours=max_age_hours):
+    if max_age_hours is not None and now - checked_at > timedelta(hours=max_age_hours):
         return Status("overdue", checked_at, summary)
     return Status("passed", checked_at, summary)
 

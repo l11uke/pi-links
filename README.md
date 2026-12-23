@@ -92,10 +92,31 @@ schedule = "Sundays 4am"
 If an edit has a mistake, the page keeps the last working version and shows what
 to fix. A `match` that no longer matches anything is reported by `check-config`.
 
-### Show when a job last passed
+## Last results
 
-A task can show its latest result. Have the job write a small JSON file after
-each run, readable by any user, and point `status_file` at it:
+Each scheduled task shows when it last finished and whether it passed.
+
+**systemd timers** need no setup. The result comes from systemd: a service that
+exits with a status other than 0 shows as failed.
+
+**cron jobs** need one word added, because cron keeps no results. Put
+`pi-links-run` in front of the command with `crontab -e`:
+
+```
+0 3 * * * /usr/local/bin/pi-links-run /home/pat/backup/run.sh >> /home/pat/backup/log 2>&1
+```
+
+The result appears after the next run. The command must contain a script with a
+full path. Output and exit status pass through unchanged, and the job keeps
+working if you uninstall pi-links.
+
+A script that hides its own errors and exits with 0 shows as passed.
+
+### Report your own result
+
+For more detail, have the job write a small JSON file after each run, readable
+by any user, and point `status_file` at it in `links.toml`. It replaces the
+result above:
 
 ```json
 {"checked_at": "2026-01-04T18:00:00+10:00", "ok": true, "summary": "3 of 3 OK"}
@@ -133,7 +154,7 @@ sudo /opt/pi-links/install.sh
 
 ```bash
 sudo /opt/pi-links/uninstall.sh          # keeps /etc/pi-links
-sudo /opt/pi-links/uninstall.sh --purge  # also deletes /etc/pi-links and the scan result
+sudo /opt/pi-links/uninstall.sh --purge  # also deletes /etc/pi-links, results and the user
 sudo rm -rf /opt/pi-links
 ```
 
@@ -147,11 +168,16 @@ The scan runs as root so it can see every process and crontab. It records names,
 ports, schedules and script paths. It reads no secrets and never prints file
 contents.
 
+Any local user can record a cron result in `/var/lib/pi-links/results`, so treat
+the results as information, not as proof.
+
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
 | Page does not load | `systemctl status pi-links` and `journalctl -u pi-links -n 30` |
+| A task says "Cannot read the result from systemd" | Run `install.sh` again; the service needs its 0.6.0 unit file and user |
+| A cron job says "No result recorded yet" | Add `pi-links-run` to its crontab line and wait for the next run |
 | Page says "Not scanned yet" | `sudo systemctl start pi-links-scan`, then `journalctl -u pi-links-scan -n 30` |
 | A service is missing | It may listen on localhost only. Check with `sudo ss -tlnp`, or add it with a `[[link]]` entry |
 | A link opens the wrong page | Set `path` for that port in `links.toml` |

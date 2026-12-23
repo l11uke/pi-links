@@ -1,6 +1,6 @@
 # pi-links specification
 
-Status: draft v5
+Status: draft v6
 
 ## Purpose
 
@@ -38,8 +38,19 @@ automatically, with owner changes on top.
 - Port links use the host from the browser's request.
 - Links and tasks are grouped by `group`, groups in alphabetical order with
   "Services" and "Other" last, items in scan order within a group.
-- A task with `status_file` shows its latest result: passed, failed, overdue,
-  no result yet, or unreadable.
+- Every scanned task shows its latest result and when it finished:
+  - Timers: read from systemd (`systemctl show`) at most every 10 seconds, and
+    every minute in the background. Passed, failed with the reason, running, or
+    timer stopped. The last result is saved in `/var/lib/pi-links-page`, because
+    systemd forgets it on reboot.
+  - Cron jobs: recorded by `pi-links-run`, placed in front of the command in the
+    crontab. Passed, failed with the reason, or overdue. A job without it shows
+    "No result recorded yet". Overdue means no run within 26 hours for daily or
+    more frequent jobs, 8 days for weekly, 32 days for monthly.
+  - `status_file` replaces both for that task: passed, failed, overdue, no result
+    yet, or unreadable.
+- `pi-links-run` passes through output and exit status. A recording problem never
+  affects the job, and without pi-links it only runs the job.
 - Edits and new scans apply on the next page load. An invalid links file leaves
   the last good version in place and shows the problems.
 - The footer shows the last scan time.
@@ -50,8 +61,8 @@ browser-based editing are out of scope.
 
 ## Runtime
 
-Python 3.11+ standard library. The page runs with `DynamicUser=yes`; only the
-scan runs as root.
+Python 3.11+ standard library. The page runs as the system user
+`pi-links`, created by the installer; only the scan runs as root.
 
 ## Configuration
 
@@ -70,4 +81,5 @@ project has no secrets, so it has no `secrets.env`.
 - `python3 -m pi_links serve`
 - `python3 -m pi_links check-config`
 - `python3 -m pi_links scan` (root)
+- `pi-links-run COMMAND` (from cron)
 - `install.sh`, `uninstall.sh [--purge]`

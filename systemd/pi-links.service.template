@@ -5,7 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+# A fixed user: D-Bus refuses a DynamicUser unless libnss-systemd is installed.
+User=pi-links
+StateDirectory=pi-links-page
 WorkingDirectory=@INSTALL_DIR@
 EnvironmentFile=@CONFIG_DIR@/settings.env
 Environment=PYTHONDONTWRITEBYTECODE=1
@@ -21,7 +23,10 @@ PrivateDevices=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-RestrictAddressFamilies=AF_INET AF_INET6
+RemoveIPC=yes
+RestrictSUIDSGID=yes
+# AF_UNIX lets systemctl read timer results over D-Bus.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
 WantedBy=multi-user.target

@@ -61,6 +61,11 @@ class Settings:
     links_file: Path
     discovery_file: Path = Path(DEFAULTS["PI_LINKS_DISCOVERY_FILE"])
     scan_schedule: str = DEFAULTS["PI_LINKS_SCAN_SCHEDULE"]
+    state_dir: Path | None = None  # set by systemd from StateDirectory=
+
+    @property
+    def results_dir(self) -> Path:
+        return self.discovery_file.parent / "results"
 
 
 @dataclass(frozen=True)
@@ -84,6 +89,7 @@ class Task:
     group: str = DEFAULT_TASK_GROUP
     status_file: str | None = None
     status_max_age_hours: int = DEFAULT_STATUS_MAX_AGE_HOURS
+    result_max_age_hours: int | None = None
     match: str | None = None
     hide: bool = False
     fields: frozenset[str] = frozenset()
@@ -179,6 +185,7 @@ def load_settings(
         links_file=Path(merged["PI_LINKS_LINKS_FILE"]),
         discovery_file=Path(merged["PI_LINKS_DISCOVERY_FILE"]),
         scan_schedule=scan_schedule,
+        state_dir=Path(environ["STATE_DIRECTORY"]) if environ.get("STATE_DIRECTORY") else None,
     )
 
 

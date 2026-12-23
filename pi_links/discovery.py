@@ -38,6 +38,10 @@ def _text(value, limit=120) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
+def _hours(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
 def load_discovery(path: str | Path) -> Discovery:
     path = Path(path)
     try:
@@ -84,6 +88,7 @@ def load_discovery(path: str | Path) -> Discovery:
             schedule=_text(item.get("schedule"), 80) or "Unknown schedule",
             group=_text(item.get("group"), 60) or "Other",
             match=_text(item.get("id"), 300),
+            result_max_age_hours=_hours(item.get("max_age_hours")),
         ))
     return Discovery(scanned_at=scanned_at, links=tuple(links), tasks=tuple(tasks))
 

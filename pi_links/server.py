@@ -6,12 +6,15 @@ import ipaddress
 import re
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .config import Board, ConfigError, Settings, load_board
 from .discovery import Discovery, Merged, load_discovery, merge
 from .render import render_page
+from .results import Results
+from .scan import run_command
 
 _HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 _SECURITY_HEADERS = {
@@ -132,6 +135,7 @@ class Handler(BaseHTTPRequestHandler):
             merged.tasks,
             scanned_at=discovery.scanned_at,
             scan_problem=discovery.problem,
+            results=self.server.results.get(merged.tasks),
         )
         self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
 
@@ -149,4 +153,16 @@ class LinksServer(ThreadingHTTPServer):
         self.address_family = socket.AF_INET6 if ":" in settings.bind else socket.AF_INET
         self.settings = settings
         self.store = store
+        self.results = Results(run_command, settings.results_dir, settings.state_dir)
         super().__init__((settings.bind, settings.port), Handler)
+
+    def watch_results(self, seconds: int = 60) -> None:
+        """Keep reading results, so one from just before a reboot is saved."""
+        def loop() -> None:
+            while True:
+                try:
+                    self.results.get(self.store.get()[0].tasks)
+                except Exception as exc:
+                    print(f"Cannot read results: {exc}", flush=True)
+                time.sleep(seconds)
+        threading.Thread(target=loop, daemon=True).start()

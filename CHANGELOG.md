@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24 — 0.6.0
+
+- Every systemd timer on the page shows its last result, when it finished and
+  why it failed. No setup needed.
+- New `pi-links-run` command records the result of a cron job. Put it in front of
+  the command in the crontab.
+- The page now runs as a `pi-links` system user, which the installer creates. It
+  used a temporary user, which D-Bus can refuse.
+- The page service now has a state folder, `/var/lib/pi-links-page`, and may use
+  Unix sockets to ask systemd for results. Run the installer to upgrade.
+
 ## 2026-11-19 — 0.5.1
 
 - The scan now counts a port that redirects to another site as a web service,

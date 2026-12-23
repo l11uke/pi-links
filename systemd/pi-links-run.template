@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installed by pi-links. Runs a cron job and records its result for the page.
+# Without pi-links, it only runs the job.
+if [ -r "@INSTALL_DIR@/pi_links/run.py" ]; then
+    exec "@PYTHON@" -I -B "@INSTALL_DIR@/pi_links/run.py" "@RESULTS_DIR@" "$@"
+fi
+exec "$@"

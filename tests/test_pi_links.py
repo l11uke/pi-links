@@ -352,6 +352,8 @@ def installer_env(tmp_path):
         "id": "echo 0",
         "ss": 'case "$*" in *":5555"*) echo LISTEN ;; esac',
         "systemctl": 'echo "$*" >> "$STUB_LOG"; case "$1" in is-active) exit 1 ;; esac',
+        "getent": "exit 2",
+        "useradd": 'echo "useradd $*" >> "$STUB_LOG"',
         "chown": 'echo "chown $*" >> "$STUB_LOG"',
     }
     for name, body in stubs.items():
@@ -364,6 +366,10 @@ def installer_env(tmp_path):
         PI_LINKS_CONFIG_DIR=str(tmp_path / "etc"),
         PI_LINKS_UNIT_DIR=str(tmp_path / "units"),
         PI_LINKS_SKIP_HEALTHCHECK="1",
+        PI_LINKS_STATE_DIR=str(tmp_path / "state"),
+        PI_LINKS_BIN_DIR=str(tmp_path / "local-bin"),
+        PI_LINKS_CRON_SPOOL=str(tmp_path / "spool"),
+        PI_LINKS_PAGE_STATE_DIR=str(tmp_path / "page-state"),
         STUB_LOG=str(tmp_path / "log"),
         SUDO_USER="tester",
     )
@@ -393,6 +399,7 @@ def test_installer_writes_config_and_prefills_on_rerun(installer_env):
     assert "OnCalendar=Sun 03:40" in (tmp / "units/pi-links-scan.timer").read_text()
     assert "scan" in (tmp / "units/pi-links-scan.service").read_text()
     log = (tmp / "log").read_text()
+    assert "useradd --system" in log and "User=pi-links" in unit
     assert "enable --now pi-links-scan.timer" in log and "start pi-links-scan.service" in log
 
     links = tmp / "etc/links.toml"
@@ -415,16 +422,20 @@ def test_uninstaller_keeps_config_until_purge_and_repeats_safely(installer_env):
     tmp, env = installer_env
     assert run_script("install.sh", env, "0.0.0.0\n8123\nBoard\nweekly\n").returncode == 0
     settings = tmp / "etc/settings.env"
-    settings.write_text(settings.read_text().replace(
-        "/var/lib/pi-links/discovered.json", str(tmp / "state/discovered.json")))
-    (tmp / "state").mkdir()
+    runner = tmp / "local-bin/pi-links-run"
+    assert stat.S_IMODE((tmp / "state/results").stat().st_mode) == 0o1777
+    (tmp / "spool").mkdir()
+    (tmp / "spool/pat").write_text("0 1 * * * pi-links-run /srv/x.sh\n")
     (tmp / "state/discovered.json").write_text("{}")
     assert run_script("uninstall.sh", env).returncode == 0
     assert not (tmp / "units/pi-links.service").exists()
     assert not (tmp / "units/pi-links-scan.timer").exists()
     assert (tmp / "state/discovered.json").exists()
     assert (tmp / "etc/links.toml").exists()
+    assert runner.exists(), "a crontab still uses it"
+    (tmp / "spool/pat").unlink()
     assert run_script("uninstall.sh", env, "", "--purge").returncode == 0
+    assert not runner.exists()
     assert not (tmp / "etc").exists()
     assert not (tmp / "state").exists()
     assert run_script("uninstall.sh", env, "", "--purge").returncode == 0

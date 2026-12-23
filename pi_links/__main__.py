@@ -34,6 +34,7 @@ def serve(settings_file: str) -> int:
 
     signal.signal(signal.SIGTERM, _stop)
     print(f"pi-links {__version__} listening on {settings.bind}:{settings.port}", flush=True)
+    server.watch_results()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

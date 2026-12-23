@@ -10,6 +10,7 @@ LINKS_FILE="$CONFIG_DIR/links.toml"
 UNIT_FILE="$UNIT_DIR/pi-links.service"
 SCAN_SERVICE_FILE="$UNIT_DIR/pi-links-scan.service"
 SCAN_TIMER_FILE="$UNIT_DIR/pi-links-scan.timer"
+RUN_FILE="${PI_LINKS_BIN_DIR:-/usr/local/bin}/pi-links-run"
 
 die() {
     echo "Error: $*" >&2
@@ -46,7 +47,7 @@ port_available() {
 
 [[ "$(id -u)" -eq 0 ]] || die "run this with sudo"
 [[ "$(uname -s)" == "Linux" ]] || die "pi-links needs Linux"
-for tool in python3 systemctl systemd-analyze ss sed; do
+for tool in python3 systemctl systemd-analyze ss sed getent useradd; do
     command -v "$tool" >/dev/null || die "$tool is required"
 done
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
@@ -91,9 +92,18 @@ while true; do
         break
     fi
 done
-discovery_file="$(existing PI_LINKS_DISCOVERY_FILE /var/lib/pi-links/discovered.json)"
+discovery_file="$(existing PI_LINKS_DISCOVERY_FILE "${PI_LINKS_STATE_DIR:-/var/lib/pi-links}/discovered.json")"
 
-install -d -m 755 "$CONFIG_DIR" "$UNIT_DIR"
+results_dir="$(dirname "$discovery_file")/results"
+
+if ! getent passwd pi-links >/dev/null; then
+    useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin pi-links
+fi
+
+install -d -m 755 "$CONFIG_DIR" "$UNIT_DIR" "$(dirname "$discovery_file")" "$(dirname "$RUN_FILE")"
+# Cron jobs of any user record results here. As with /tmp, nobody can replace
+# another user's file.
+install -d -m 1777 "$results_dir"
 
 settings_tmp="$(mktemp "$CONFIG_DIR/.settings.XXXXXX")"
 cat >"$settings_tmp" <<EOF
@@ -124,12 +134,15 @@ render() {
         -e "s|@CONFIG_DIR@|$CONFIG_DIR|g" \
         -e "s|@PYTHON@|$python_path|g" \
         -e "s|@SCAN_SCHEDULE@|$schedule|g" \
+        -e "s|@RESULTS_DIR@|$results_dir|g" \
         "$INSTALL_DIR/systemd/$1.template" >"$2"
     chmod 644 "$2"
 }
 render pi-links.service "$UNIT_FILE"
 render pi-links-scan.service "$SCAN_SERVICE_FILE"
 render pi-links-scan.timer "$SCAN_TIMER_FILE"
+render pi-links-run "$RUN_FILE"
+chmod 755 "$RUN_FILE"
 
 systemctl daemon-reload
 systemctl enable pi-links.service >/dev/null

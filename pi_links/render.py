@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from .config import Link, Task
 from datetime import datetime
 
-from .status import format_time, read_status
+from .status import Status, format_time, read_status
 
 STYLE = """
 :root {
@@ -110,6 +110,7 @@ h3 { color: var(--solder); font-size: 1rem; font-weight: 600; margin: 0; padding
 .status { display: block; font-size: .9375rem; line-height: 1.3; margin-top: .125rem; }
 .status-passed { color: var(--pass); }
 .status-attention { color: var(--warning); font-weight: 600; }
+.status-unknown { color: var(--muted); }
 .marker-passed { background: var(--pass); border-color: var(--pass); }
 .marker-attention { background: var(--warning); border-color: var(--warning); }
 .notice {
@@ -162,11 +163,14 @@ def _render_link(link: Link, host: str) -> str:
     )
 
 
-def _status_line(task: Task) -> tuple[str, str]:
+def _status_line(task: Task, result: Status | None) -> tuple[str, str]:
     """Return the marker modifier and the status line for a task."""
-    if not task.status_file:
+    if task.status_file:
+        status = read_status(task.status_file, task.status_max_age_hours)
+    elif result:
+        status = result
+    else:
         return "", ""
-    status = read_status(task.status_file, task.status_max_age_hours)
     detail = f": {status.summary}" if status.summary else ""
     if status.state == "passed":
         text, kind = f"Passed {format_time(status.checked_at)}{detail}", "passed"
@@ -176,18 +180,30 @@ def _status_line(task: Task) -> tuple[str, str]:
         text, kind = f"Overdue, last passed {format_time(status.checked_at)}", "attention"
     elif status.state == "never":
         text, kind = "No result yet", "attention"
+    elif status.state == "none":
+        text, kind = "No result recorded yet", "unknown"
+    elif status.state == "running":
+        text, kind = "Running now", "unknown"
+        if status.checked_at:
+            text = f"Running since {format_time(status.checked_at)}"
+    elif status.state == "stopped":
+        text, kind = "Timer stopped", "attention"
+        if status.checked_at:
+            text += f", last ran {format_time(status.checked_at)}"
+    elif not task.status_file and result and task.match.endswith(".timer"):
+        text, kind = "Cannot read the result from systemd", "attention"
     else:
         text, kind = "Result file unreadable", "attention"
     return f" marker-{kind}", f'<span class="status status-{kind}">{escape(text)}</span>'
 
 
-def _render_task(task: Task) -> str:
+def _render_task(task: Task, result: Status | None = None) -> str:
     description = (
         f'<span class="description">{escape(task.description)}</span>'
         if task.description
         else ""
     )
-    marker, status = _status_line(task)
+    marker, status = _status_line(task, result)
     return (
         f'<li><div class="task"><span class="marker{marker}" aria-hidden="true"></span>'
         f'<span><span class="name">{escape(task.name)}</span>{description}{status}</span>'
@@ -209,7 +225,9 @@ def render_page(
     tasks: list[Task] | tuple[Task, ...] = (),
     scanned_at: datetime | None = None,
     scan_problem: str = "",
+    results: dict[str, Status] | None = None,
 ) -> str:
+    results = results or {}
     groups: dict[str, list[Link]] = {}
     for link in links:
         groups.setdefault(link.group, []).append(link)
@@ -229,7 +247,7 @@ def render_page(
             '<section class="tasks"><h2>Scheduled tasks</h2><div class="task-groups">'
             + "".join(
                 f'<div class="task-group"><h3>{escape(group)}</h3><ul>'
-                + "".join(_render_task(task) for task in members)
+                + "".join(_render_task(task, results.get(task.match)) for task in members)
                 + "</ul></div>"
                 for group, members in sorted(task_groups.items(), key=lambda item: _group_order(item[0]))
             )

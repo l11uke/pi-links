@@ -7,6 +7,9 @@ UNIT_DIR="${PI_LINKS_UNIT_DIR:-/etc/systemd/system}"
 UNIT_FILE="$UNIT_DIR/pi-links.service"
 SCAN_SERVICE_FILE="$UNIT_DIR/pi-links-scan.service"
 SCAN_TIMER_FILE="$UNIT_DIR/pi-links-scan.timer"
+RUN_FILE="${PI_LINKS_BIN_DIR:-/usr/local/bin}/pi-links-run"
+CRON_SPOOL="${PI_LINKS_CRON_SPOOL:-/var/spool/cron/crontabs}"
+PAGE_STATE_DIR="${PI_LINKS_PAGE_STATE_DIR:-/var/lib/pi-links-page}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
     echo "Error: run this with sudo" >&2
@@ -18,6 +21,13 @@ systemctl disable --now pi-links.service 2>/dev/null || true
 rm -f "$UNIT_FILE" "$SCAN_SERVICE_FILE" "$SCAN_TIMER_FILE"
 systemctl daemon-reload
 
+if grep -rqs "pi-links-run" "$CRON_SPOOL" /etc/crontab /etc/cron.d; then
+    echo "Kept $RUN_FILE because a crontab uses it. It still runs those jobs."
+    echo "Remove pi-links-run from the crontabs, then delete the file."
+else
+    rm -f "$RUN_FILE"
+fi
+
 if [[ "${1:-}" == "--purge" ]]; then
     discovery_file=""
     if [[ -f "$CONFIG_DIR/settings.env" ]]; then
@@ -27,10 +37,14 @@ if [[ "${1:-}" == "--purge" ]]; then
     fi
     if [[ -n "$discovery_file" ]]; then
         rm -f "$discovery_file"
+        rm -rf "$(dirname "$discovery_file")/results"
         rmdir "$(dirname "$discovery_file")" 2>/dev/null || true
     fi
-    rm -rf "$CONFIG_DIR"
-    echo "Removed the services, the scan result and $CONFIG_DIR."
+    rm -rf "$CONFIG_DIR" "$PAGE_STATE_DIR"
+    if getent passwd pi-links >/dev/null; then
+        userdel pi-links
+    fi
+    echo "Removed the services, the results and $CONFIG_DIR."
 else
     echo "Removed the services. Your settings and links remain in $CONFIG_DIR."
 fi
