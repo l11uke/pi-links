@@ -178,4 +178,4 @@ def test_page_shows_results(tmp_path):
     block = service(ActiveState="failed", Result="exit-code", ExecMainStatus="2")
     page = render_page("T", "h", [], "/f", tasks=tasks, results=Results(FakeSystemd(block), tmp_path).get(tasks))
     assert "Failed 2 Jan, 2:31am: exit status 2" in page
-    assert page.count("No result recorded yet") == 1
+    assert page.count("No result yet") == 1

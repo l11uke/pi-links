@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-24 — 0.7.0
+
+- New look: a dark early-90s desktop. Services are icons in one window, a Status
+  window sums up the jobs, and each project's jobs have a window of their own.
+- Click a project's title bar to collapse it. The browser remembers which are
+  closed. Phones start with projects closed. A project with a failed job always opens.
+- New `icon` field for `[[link]]`. Without it, pi-links picks an icon from the name
+  or group.
+- All services share one window. A link's `group` now sets its place in it.
+- Descriptions show when you point at a service or job.
+- A pass from today shows its time, an older one its date. Point at it for both.
+- The page now has one small script, allowed by its hash, and two pixel fonts served
+  by pi-links. Their licence is in `pi_links/fonts/LICENSE.txt`.
+
 ## 2026-12-24 — 0.6.0
 
 - Every systemd timer on the page shows its last result, when it finished and

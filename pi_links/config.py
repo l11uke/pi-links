@@ -28,7 +28,10 @@ DEFAULTS = {
 }
 
 MAX_TITLE_LENGTH = 60
-LINK_KEYS = {"name", "group", "description", "port", "path", "scheme", "url", "hide"}
+LINK_KEYS = {"name", "group", "description", "port", "path", "scheme", "url", "hide", "icon"}
+ICON_NAMES = (
+    "screen", "film", "download", "chart", "network", "shield", "paper", "photo", "folder", "house", "window",
+)
 TASK_KEYS = {
     "match",
     "hide",
@@ -78,6 +81,7 @@ class Link:
     scheme: str = "http"
     url: str | None = None
     hide: bool = False
+    icon: str = ""
     fields: frozenset[str] = frozenset()
 
 
@@ -218,6 +222,9 @@ def _parse_link(entry: object, label: str, problems: list[str]) -> Link | None:
     group = _text(entry, "group", label, problems) or DEFAULT_GROUP
     description = _text(entry, "description", label, problems)
     hide = _flag(entry, label, problems)
+    icon = _text(entry, "icon", label, problems)
+    if "icon" in entry and icon not in ICON_NAMES:
+        problems.append(f"{label}: icon must be one of {', '.join(ICON_NAMES)}")
 
     has_port = "port" in entry
     has_url = "url" in entry
@@ -275,6 +282,7 @@ def _parse_link(entry: object, label: str, problems: list[str]) -> Link | None:
         scheme=scheme,
         url=url,
         hide=hide,
+        icon=icon,
         fields=frozenset(entry),
     )
 

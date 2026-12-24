@@ -12,20 +12,22 @@ from pathlib import Path
 
 from .config import Board, ConfigError, Settings, load_board
 from .discovery import Discovery, Merged, load_discovery, merge
-from .render import render_page
+from .render import SCRIPT_HASH, render_page
 from .results import Results
 from .scan import run_command
 
 _HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 _SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; "
+        f"script-src '{SCRIPT_HASH}'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
 }
+_FONT_DIR = Path(__file__).resolve().parent / "fonts"
+_FONTS = {f"/{name}": (_FONT_DIR / name).read_bytes() for name in ("pixel-14.woff2", "pixel-14-bold.woff2")}
 
 
 def _format_ip(value: str) -> str | None:
@@ -104,10 +106,11 @@ class Handler(BaseHTTPRequestHandler):
     sys_version = ""
     timeout = 10
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
+    def _send(self, status: int, content_type: str, body: bytes, cache: str = "no-store") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
         for name, value in _SECURITY_HEADERS.items():
             self.send_header(name, value)
         self.end_headers()
@@ -118,6 +121,10 @@ class Handler(BaseHTTPRequestHandler):
         route = self.path.partition("?")[0]
         if route == "/healthz":
             self._send(200, "text/plain; charset=utf-8", b"ok\n")
+            return
+        if route in _FONTS:
+            # The page adds its version to the address, so a new release fetches new fonts.
+            self._send(200, "font/woff2", _FONTS[route], "public, max-age=31536000, immutable")
             return
         if route != "/":
             self._send(404, "text/plain; charset=utf-8", b"Not found\n")

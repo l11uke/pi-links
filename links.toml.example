@@ -11,11 +11,13 @@
 # port         1 to 65535
 # url          full http or https address, instead of port
 # name         required for url links
-# group        heading, default "Services"
-# description  short line under the name
+# group        sorts the icons, default "Services"
+# description  shown when you point at the icon
 # path         port links only, default "/"
 # scheme       port links only, "http" or "https"
 # hide         port links only, true to leave it off the page
+# icon         screen, film, download, chart, network, shield, paper, photo,
+#              folder, house or window; chosen from the name if not set
 #
 # Scheduled tasks
 # A [[task]] with match changes the task the scan found with that id. Without
@@ -35,6 +37,7 @@
 # [[link]]
 # port = 3000
 # name = "Dashboards"
+# icon = "chart"
 # group = "Monitoring"
 
 # [[link]]

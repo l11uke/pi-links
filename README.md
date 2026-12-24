@@ -6,8 +6,11 @@ file lets you rename, regroup or hide what the scan finds, and add anything it
 cannot see.
 
 Each link uses the host name or IP you opened the page with, so the page works
-however you reach the Pi. It uses the Python standard library and has no
-database, JavaScript or external requests.
+however you reach the Pi. It uses the Python standard library, has no database
+and makes no external requests. It looks like a dark early-90s desktop.
+
+Click a project's title bar to collapse its window. The browser remembers your
+choice, and a project with a failed job always opens.
 
 ## Requirements
 
@@ -64,6 +67,7 @@ documents every field.
 port = 8090
 name = "Video library"
 group = "Media"
+icon = "film"
 
 # Leave a port off the page
 [[link]]
@@ -177,7 +181,7 @@ the results as information, not as proof.
 | --- | --- |
 | Page does not load | `systemctl status pi-links` and `journalctl -u pi-links -n 30` |
 | A task says "Cannot read the result from systemd" | Run `install.sh` again; the service needs its 0.6.0 unit file and user |
-| A cron job says "No result recorded yet" | Add `pi-links-run` to its crontab line and wait for the next run |
+| A cron job says "No result yet" | Add `pi-links-run` to its crontab line and wait for the next run |
 | Page says "Not scanned yet" | `sudo systemctl start pi-links-scan`, then `journalctl -u pi-links-scan -n 30` |
 | A service is missing | It may listen on localhost only. Check with `sudo ss -tlnp`, or add it with a `[[link]]` entry |
 | A link opens the wrong page | Set `path` for that port in `links.toml` |
@@ -191,4 +195,4 @@ python3 -m pytest -q
 
 ## License
 
-MIT
+MIT. The fonts have their own licence, in `pi_links/fonts/LICENSE.txt`.

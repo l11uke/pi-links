@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .config import Board, Link, Task
 
-LINK_OVERRIDES = ("name", "group", "description", "path", "scheme")
+LINK_OVERRIDES = ("name", "group", "description", "path", "scheme", "icon")
 TASK_OVERRIDES = ("name", "group", "schedule", "description", "status_file", "status_max_age_hours")
 MAX_FILE_BYTES = 2_000_000
 

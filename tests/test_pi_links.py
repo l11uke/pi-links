@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import http.client
 import os
 import re
@@ -147,6 +149,7 @@ def test_link_addresses():
     assert link_href(Link("A", port=80), "pi.lan") == "http://pi.lan/"
     assert link_href(Link("A", port=443, scheme="https"), "pi.lan") == "https://pi.lan/"
     assert link_target(Link("A", url="https://www.example.com/x")) == "example.com"
+    assert link_target(Link("A", port=3000)) == "port 3000"
 
 
 def test_page_escapes_every_value():
@@ -154,16 +157,16 @@ def test_page_escapes_every_value():
     page = render_page("<t>", "pi.lan", [link], "/x<y", ["<bad>"])
     for raw in ("<b>n", "<i>g", "<u>d", "<t>", "<bad>"):
         assert raw not in page
-    assert "<script" not in page
+    assert page.count("<script") == 1
 
 
-def test_groups_sort_alphabetically_with_catch_all_last():
+def test_links_sort_by_group_with_catch_all_last():
     links = [Link("A", group="Two", port=1), Link("B", group="One", port=2),
              Link("C", group="Two", port=3), Link("D", port=4)]
     page = render_page("T", "h", links, "/f")
-    assert page.index(">One<") < page.index(">Two<") < page.index(">Services<")
-    assert page.index(">A<") < page.index(">C<")
-    assert page.count("<section>") == 3
+    order = [page.index(f"</svg>{name}</a>") for name in "BACD"]
+    assert order == sorted(order)
+    assert "4 services" in page and "0 jobs" in page and ">Status<" not in page
 
 
 def test_server_builds_links_from_host_header(running):
@@ -171,7 +174,18 @@ def test_server_builds_links_from_host_header(running):
     response, body = request(server, host="board.example:8090")
     assert response.status == 200
     assert 'href="http://board.example:9000/"' in body
-    assert "default-src 'none'" in response.getheader("Content-Security-Policy")
+    policy = response.getheader("Content-Security-Policy")
+    assert "default-src 'none'" in policy
+    script = re.search(r"<script>(.*?)</script>", body, re.S).group(1)
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    assert f"script-src 'sha256-{digest}'" in policy
+    assert response.getheader("Cache-Control") == "no-store"
+    for path in re.findall(r'url\("([^"]+)"\)', body):
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        connection.request("GET", path)
+        font = connection.getresponse()
+        assert font.status == 200 and font.read()[:4] == b"wOF2" and "immutable" in font.getheader("Cache-Control")
+        connection.close()
 
 
 def test_server_routes(running):
@@ -219,9 +233,8 @@ def test_tasks_render_under_sorted_project_headings():
     tasks = [Task("A", "Daily", group="Two"), Task("B", "Daily", group="One"),
              Task("C", "Daily", group="Two"), Task("D", "Daily")]
     page = render_page("T", "h", [], "/f", tasks=tasks)
-    assert page.count('class="task-group"') == 3
-    assert page.index("<h3>One</h3>") < page.index("<h3>Two</h3>") < page.index("<h3>Other</h3>")
-    assert page.index(">B<") < page.index(">A<") < page.index(">C<")
+    assert re.findall(r'style="order:(\d)" data-project="(\w+)"', page) == [("1", "Two"), ("0", "One"), ("2", "Other")]
+    assert page.index(">A<") < page.index(">C<")
 
 
 @pytest.mark.parametrize(
@@ -239,7 +252,7 @@ def test_invalid_tasks_are_rejected(tmp_path, body, expected):
 
 def test_tasks_render_escaped_and_without_links():
     page = render_page("T", "h", [], "/f", tasks=[Task("<n>", "<s>", "<d>", "<g>")])
-    assert "Scheduled tasks" in page
+    assert "1 job<" in page
     assert "No links yet" not in page
     assert "<a " not in page
     for raw in ("<n>", "<s>", "<d>", "<g>"):
@@ -307,12 +320,12 @@ def test_invalid_status_keys(tmp_path, body, expected):
 def test_task_status_renders_and_escapes(tmp_path):
     ok = status_file(tmp_path, '{"checked_at": "2099-01-01T09:00:00+10:00", "ok": true, "summary": "<all> good"}')
     page = render_page("T", "h", [], "/f", tasks=[Task("A", "Daily", status_file=ok)])
-    assert "Passed" in page and "marker-passed" in page
+    assert "Passed" in page and 'class="result passed"' in page and "Nothing has failed." in page
     assert "<all>" not in page and "&lt;all&gt; good" in page
     page = render_page("T", "h", [], "/f", tasks=[Task("B", "Daily", status_file=str(tmp_path / "x.json"))])
-    assert "No result yet" in page and "marker-attention" in page
+    assert "No result yet" in page and 'class="result attention"' in page and "B needs attention." in page
     page = render_page("T", "h", [], "/f", tasks=[Task("C", "Daily")])
-    assert "status" not in page.split("<body>")[1]
+    assert ">Status<" not in page
 
 
 def test_settings_example_matches_code():
@@ -340,7 +353,7 @@ def test_no_site_values_in_tracked_text():
     private = re.compile(r"192\.168\.|/home/admin|l11uke|@gmail\.")
     for path in ROOT.rglob("*"):
         if path.is_file() and ".git" not in path.parts and "__pycache__" not in path.parts:
-            if path.suffix != ".pyc" and path.name != "test_pi_links.py":
+            if path.suffix not in (".pyc", ".woff2") and path.name != "test_pi_links.py":
                 assert not private.search(path.read_text(encoding="utf-8")), path
 
 
@@ -439,3 +452,34 @@ def test_uninstaller_keeps_config_until_purge_and_repeats_safely(installer_env):
     assert not (tmp / "etc").exists()
     assert not (tmp / "state").exists()
     assert run_script("uninstall.sh", env, "", "--purge").returncode == 0
+
+
+def test_icons_from_setting_name_group_and_fallback(tmp_path):
+    from pi_links.config import ICON_NAMES
+    from pi_links.icons import icon_name, icon_svg
+
+    assert icon_name(Link("Plex", icon="chart")) == "chart"
+    assert icon_name(Link("YouTube library", "Media")) == "download"
+    assert icon_name(Link("Thing", "Monitoring")) == "chart"
+    assert icon_name(Link("Thing")) == "window"
+    assert all(icon_svg(name).startswith("<svg") for name in ICON_NAMES)
+    assert "icon must be one of" in problems_for(write(tmp_path / "l.toml", '[[link]]\nport = 1\nicon = "cat"\n'))
+
+
+def test_status_window_and_failed_project(tmp_path):
+    from datetime import datetime
+    from pi_links.status import Status, format_when
+
+    now = datetime.now().astimezone()
+    tasks = [Task(n, "Daily", group=g, match=n) for n, g in (("A", "One"), ("B", "One"), ("C", "Two"), ("D", "Two"))]
+    results = {"A": Status("passed", now), "B": Status("failed", now, "exit status 1"),
+               "C": Status("none"), "D": Status("running", now)}
+    page = render_page("T", "h", [], "/f", tasks=tasks, results=results)
+    assert "B failed." in page and "1 job passed its last run." in page
+    assert "1 running now." in page and "1 is waiting for its first." in page
+    assert page.count('class="window project failed"') == 1
+    results["C"] = Status("overdue", now)
+    assert "2 jobs need attention." in render_page("T", "h", [], "/f", tasks=tasks, results=results)
+    old = datetime.fromisoformat("2026-01-04T18:30:00+10:00")
+    assert "Jan" in format_when(old, now) and ":" not in format_when(old, now)
+    assert "Jan" not in format_when(old, old)

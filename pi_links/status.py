@@ -51,6 +51,13 @@ def read_status(path: str | Path, max_age_hours: int | None, now: datetime | Non
     return Status("passed", checked_at, summary)
 
 
+def format_when(moment: datetime, now: datetime | None = None) -> str:
+    """Short form: the time if it was today, otherwise the date."""
+    now = now or datetime.now().astimezone()
+    day, clock = format_time(moment).split(", ")
+    return clock if moment.astimezone().date() == now.astimezone().date() else day
+
+
 def format_time(moment: datetime) -> str:
     local = moment.astimezone()
     hour = local.strftime("%I").lstrip("0")
